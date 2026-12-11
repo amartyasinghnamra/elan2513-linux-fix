@@ -27,19 +27,37 @@ HID power-on sequence.
     ELAN2513:00
     04F3:2C3F
 
-## Tested kernel
+## Tested platforms
 
-    Ubuntu
-    7.0.0-44-generic
+### Ubuntu / Ubuntu-based systems
 
-Successfully tested on an HP Pavilion Laptop 15-eg3xxx with the ELAN2513
-I2C HID touchscreen.
+    Ubuntu-derived environment
+    Linux 7.0.0-44-generic
 
-The project is intended for compatible Ubuntu and Ubuntu-based systems using
-the same ELAN2513 hardware and a compatible I2C-HID/ACPI stack. Other
-distributions and kernel versions have not all been independently tested.
-Future kernel compatibility depends on kernel API changes and must be
-verified; it is not guaranteed.
+The Ubuntu kernel environment above has been tested successfully on the
+HP Pavilion 15-eg3xxx.
+
+### Fedora 44
+
+    Fedora 44
+    Linux 7.3.8-200.fc44.x86_64
+    GCC 16.2.1
+    Matching kernel-devel installed
+
+**Verified result:** the patched `i2c-hid` and `i2c-hid-acpi` modules
+compiled successfully, were installed under the running kernel's
+`updates/elan-touchscreen/` directory, and the ELAN2513 touchscreen
+worked after reboot.
+
+The Fedora installation used `dracut --force --kver "$(uname -r)"` to
+rebuild the initramfs. Secure Boot was disabled during this test.
+
+This is a successful test on one Fedora 44 system and kernel build. It
+does not imply that every Fedora kernel or hardware revision has been
+tested.
+
+Other distributions and kernel versions are not guaranteed. Kernel API
+changes may require source compatibility updates.
 
 ## Installation on Ubuntu
 
@@ -48,7 +66,7 @@ Install the build requirements:
     sudo apt update
     sudo apt install git build-essential linux-headers-$(uname -r)
 
-Clone the exact tested release:
+Clone the repository:
 
     git clone https://github.com/amartyasinghnamra/elan2513-linux-fix.git
     cd elan2513-linux-fix
@@ -61,6 +79,43 @@ Reboot:
 
     sudo reboot
 
+## Installation on Fedora 44
+
+Install the build requirements for the **currently running kernel**:
+
+    sudo dnf install git gcc make elfutils-libelf-devel kernel-devel-$(uname -r)
+
+Clone the repository and enter the project directory:
+
+    git clone https://github.com/amartyasinghnamra/elan2513-linux-fix.git
+    cd elan2513-linux-fix
+
+Install the patched modules:
+
+    sudo ./install.sh
+
+Rebuild the initramfs:
+
+    sudo dracut --force --kver "$(uname -r)"
+
+Reboot:
+
+    sudo reboot
+
+Check Secure Boot before installing locally built modules:
+
+    mokutil --sb-state
+
+The Fedora 44 test was performed with Secure Boot disabled. If Secure Boot
+is enabled, unsigned locally built modules may be rejected; signing and
+enrolling a key is a separate setup step.
+
+**Important:** the Fedora 44 result is verified on the author's HP Pavilion
+15-eg3xxx. Treat other Fedora releases, kernels, and machines as untested
+until independently confirmed.
+
+## What the installer does
+
 The installer:
 
 1. Builds `i2c-hid` and `i2c-hid-acpi` against the currently running kernel.
@@ -69,12 +124,12 @@ The installer:
 3. Creates:
    `/etc/modules-load.d/elan2513.conf`
 4. Runs `depmod`.
-5. Rebuilds the initramfs for the running kernel.
+5. Rebuilds the initramfs using the distribution's available tool.
 
 No manual source modification is required.
 
-The fix does not require `acpi_call`, manual sysfs binding, manual `modprobe`,
-or an `acpid` lid workaround.
+The fix does not require `acpi_call`, manual sysfs binding, manual
+`modprobe`, or an `acpid` lid workaround.
 
 ## Verify after reboot
 
@@ -82,13 +137,13 @@ Check the kernel:
 
     uname -r
 
-Check the module path:
+Check the module paths:
 
     modinfo -n i2c_hid_acpi
+    modinfo -n i2c_hid
 
-It should resolve to:
-
-    /lib/modules/<kernel>/updates/elan-touchscreen/i2c-hid-acpi.ko
+They should resolve to the custom
+`/lib/modules/<kernel>/updates/elan-touchscreen/` location.
 
 Check the I2C driver binding:
 
@@ -135,7 +190,7 @@ Then:
 
 The driver contains a resume preparation callback which reapplies the
 required PTPL power-resource transition before the normal HID power-on
-operation.
+operation. Suspend/resume should still be validated on each target system.
 
 ## Rollback
 
@@ -153,7 +208,7 @@ initramfs.
 
 ## Requirements
 
-- Ubuntu/Linux system with matching kernel headers
+- Linux system with matching kernel headers/development files
 - GCC and kernel build tools
 - Root privileges
 - I2C HID and ACPI support
@@ -177,7 +232,7 @@ Install the build requirements:
     sudo apt update
     sudo apt install git build-essential linux-headers-$(uname -r)
 
-Clone the exact release:
+Clone the repository:
 
     git clone https://github.com/amartyasinghnamra/elan2513-linux-fix.git
     cd elan2513-linux-fix
