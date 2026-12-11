@@ -1,48 +1,41 @@
 #!/usr/bin/env bash
 set -euo pipefail
-
 KVER="$(uname -r)"
 DEST="/lib/modules/$KVER/updates/elan-touchscreen"
 MODULES_LOAD="/etc/modules-load.d/elan2513.conf"
 
+rebuild_initramfs() {
+    if command -v update-initramfs >/dev/null 2>&1; then
+        update-initramfs -u -k "$KVER"
+    elif command -v dracut >/dev/null 2>&1; then
+        dracut --force --kver "$KVER"
+    else
+        echo "ERROR: Neither update-initramfs nor dracut is available."
+        return 1
+    fi
+}
+
 if [[ $EUID -ne 0 ]]; then
-    echo "Please run:"
-    echo "  sudo ./uninstall.sh"
+    echo "Please run: sudo ./uninstall.sh"
     exit 1
 fi
 
-echo
-echo "=============================================="
-echo " ELAN2513 Touchscreen Fix Rollback"
-echo "=============================================="
-echo
+echo "ELAN2513 Touchscreen Fix rollback"
 echo "Kernel: $KVER"
-echo
 
 echo "[1/4] Removing automatic module loading..."
 rm -f "$MODULES_LOAD"
 
-echo
 echo "[2/4] Removing patched modules..."
-rm -f "$DEST/i2c-hid.ko"
-rm -f "$DEST/i2c-hid-acpi.ko"
+rm -f "$DEST/i2c-hid.ko" "$DEST/i2c-hid-acpi.ko"
 rm -f "$DEST"/*.ko.* 2>/dev/null || true
 rmdir "$DEST" 2>/dev/null || true
 
-echo
 echo "[3/4] Updating module database..."
 depmod -a "$KVER"
 
-echo
 echo "[4/4] Rebuilding initramfs..."
-update-initramfs -u -k "$KVER"
+rebuild_initramfs
 
-echo
-echo "=============================================="
-echo " Rollback complete"
-echo "=============================================="
-echo
-echo "The stock kernel I2C HID modules will be used after reboot."
-echo
-echo "Reboot:"
+echo "Rollback complete. Reboot to use the stock kernel modules:"
 echo "  sudo reboot"
