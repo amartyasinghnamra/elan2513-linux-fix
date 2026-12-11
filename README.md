@@ -1,216 +1,181 @@
 # ELAN2513 Linux Touchscreen Fix
 
-A kernel-module fix for the ELAN2513 I2C HID touchscreen (`04F3:2C3F`)
-on the tested HP Pavilion 15-eg3xxx platform.
+A focused Linux kernel-driver workaround for the ELAN2513 I²C-HID touchscreen found on some HP Pavilion 15-eg3xxx laptops.
 
-## Fix
+> **Status:** Ubuntu has a successful test record. Fedora 44 porting is in progress and is **not yet verified**. Debian, Arch Linux, and other distributions are not tested.
 
-The ELAN2513 controller requires the ACPI power resource:
+## At a glance
 
-    \\_SB.PC00.I2C0.PTPL
+| Item | Details |
+|---|---|
+| Touch controller | ELAN2513 |
+| ACPI client | `ELAN2513:00` |
+| HID ID | `04F3:2C3F` |
+| Known platform | HP Pavilion Laptop 15-eg3xxx |
+| Kernel driver | `i2c_hid_acpi` |
+| Workaround | ELAN-specific ACPI PTPL power-resource sequence |
+| Verified environment | Ubuntu-derived system, Linux `7.0.0-44-generic` |
+| Fedora 44 | Porting and kernel API compatibility work in progress |
 
-to be transitioned with `_OFF` before HID initialization.
+## The problem and the fix
 
-This repository applies that sequence only to:
+On the affected laptop, the ELAN2513 device can be present on the I²C bus but fail to bind to the ACPI I²C-HID driver. It consequently does not appear as a touchscreen input device.
 
-    ELAN2513:00
+The tested platform exposes this ACPI power resource:
 
-The driver waits the tested 10 ms after the transition.
+```text
+\\_SB.PC00.I2C0.PTPL
+```
 
-The same preparation callback is also used during normal resume so the
-device can perform the required ACPI power-resource transition before the
-HID power-on sequence.
+For the specifically identified `ELAN2513:00` client, the workaround evaluates the resource's `_OFF` method, waits 10 ms, and continues HID initialization. The same preparation callback is wired into the driver's resume path. This platform-specific handling is guarded by the ELAN device name and is not intended to alter unrelated I²C-HID devices.
 
-## Tested hardware
+## How it works
 
-    HP Pavilion Laptop 15-eg3xxx
-    ELAN2513:00
-    04F3:2C3F
+1. Identify the `ELAN2513:00` ACPI I²C-HID client.
+2. Locate the PTPL ACPI power resource.
+3. Evaluate `PTPL._OFF`.
+4. Wait 10 ms.
+5. Continue HID descriptor/core initialization.
+6. Reuse the preparation callback during resume.
 
-## Tested kernel
+The ACPI path and timing are based on the tested HP platform and may not exist on other laptop models.
 
-    Ubuntu
-    7.0.0-44-generic
+## Compatibility and test matrix
 
-Successfully tested on an HP Pavilion Laptop 15-eg3xxx with the ELAN2513
-I2C HID touchscreen.
+| Distribution | Status | Evidence / limitation |
+|---|---|---|
+| Ubuntu-derived environment | **Tested successfully** | HP Pavilion 15-eg3xxx, kernel `7.0.0-44-generic`; touchscreen worked. |
+| Fedora 44 | **In progress — not verified** | Fedora kernel HID API compatibility still needs resolution and successful build/runtime testing. |
+| Debian | Not tested | No verified build or runtime report. |
+| Arch Linux | Not tested | No verified build or runtime report. |
+| Other distributions | Not tested | Kernel API and packaging differences may require adaptation. |
 
-The project is intended for compatible Ubuntu and Ubuntu-based systems using
-the same ELAN2513 hardware and a compatible I2C-HID/ACPI stack. Other
-distributions and kernel versions have not all been independently tested.
-Future kernel compatibility depends on kernel API changes and must be
-verified; it is not guaranteed.
+A distribution becomes verified only after successful build, module load/bind, touchscreen enumeration, reboot persistence, and a documented test record. A branch name or installer is not proof of support.
 
-## Installation on Ubuntu
+## Installation
 
-Install the build requirements:
+Use only a release/branch whose test status matches your system. Do not install an unverified development branch on a machine you cannot recover.
 
-    sudo apt update
-    sudo apt install git build-essential linux-headers-$(uname -r)
+### Ubuntu / Ubuntu-based systems
 
-Clone the exact tested release:
+```bash
+sudo apt update
+sudo apt install git build-essential linux-headers-$(uname -r)
+git clone https://github.com/amartyasinghnamra/elan2513-linux-fix.git
+cd elan2513-linux-fix
+sudo ./install.sh
+sudo reboot
+```
 
-    git clone https://github.com/amartyasinghnamra/elan2513-linux-fix.git
-    cd elan2513-linux-fix
+The installer builds `i2c-hid` and `i2c-hid-acpi` against the running kernel, installs them under `/lib/modules/<kernel>/updates/elan-touchscreen/`, configures module loading, runs `depmod`, and rebuilds the initramfs.
 
-Install:
+### Fedora 44
 
-    sudo ./install.sh
+**Not yet a verified installation target.** Fedora porting is being used to resolve kernel API compatibility and initramfs integration. Do not treat the development branch as a ready-to-use Fedora release until the build and runtime test record is complete.
 
-Reboot:
+Expected build dependencies:
 
-    sudo reboot
+```bash
+sudo dnf install git gcc make elfutils-libelf-devel kernel-devel-$(uname -r)
+```
 
-The installer:
+Fedora normally uses `dracut` for initramfs generation. Installer integration for both `dracut` and `update-initramfs` is being developed.
 
-1. Builds `i2c-hid` and `i2c-hid-acpi` against the currently running kernel.
-2. Installs the patched modules under:
-   `/lib/modules/<kernel>/updates/elan-touchscreen/`
-3. Creates:
-   `/etc/modules-load.d/elan2513.conf`
-4. Runs `depmod`.
-5. Rebuilds the initramfs for the running kernel.
+## Verify after installation
 
-No manual source modification is required.
+```bash
+uname -r
+modinfo -n i2c_hid_acpi
+modinfo -n i2c_hid
+readlink /sys/bus/i2c/devices/i2c-ELAN2513:00/driver
+find /sys/bus/hid/devices -maxdepth 1 -type l -name '0018:04F3:*' -print
+sudo libinput list-devices
+sudo dmesg | grep -iE 'ELAN2513|PTPL|04F3:2C3F|hid-multitouch|i2c_hid'
+```
 
-The fix does not require `acpi_call`, manual sysfs binding, manual `modprobe`,
-or an `acpid` lid workaround.
+The custom modules should resolve from `/lib/modules/<kernel>/updates/elan-touchscreen/`; the I²C device should bind to `i2c_hid_acpi`; and libinput should expose a touch-capable ELAN2513 device.
 
-## Verify after reboot
+## Suspend and resume
 
-Check the kernel:
+The driver contains an ELAN-specific resume preparation callback, but suspend/resume must be validated on each target kernel and distribution.
 
-    uname -r
+```bash
+systemctl suspend
+```
 
-Check the module path:
+Wake the laptop, test touch input physically, then inspect:
 
-    modinfo -n i2c_hid_acpi
+```bash
+sudo libinput list-devices
+sudo dmesg | grep -iE 'ELAN2513|PTPL|i2c_hid'
+```
 
-It should resolve to:
-
-    /lib/modules/<kernel>/updates/elan-touchscreen/i2c-hid-acpi.ko
-
-Check the I2C driver binding:
-
-    readlink /sys/bus/i2c/devices/i2c-ELAN2513:00/driver
-
-Expected:
-
-    /sys/bus/i2c/drivers/i2c_hid_acpi
-
-Check the HID device:
-
-    find /sys/bus/hid/devices -maxdepth 1 -type l -name '0018:04F3:*' -print
-
-Check libinput:
-
-    sudo libinput list-devices | grep -A15 -B2 -i ELAN2513
-
-Check ACPI power state:
-
-    cat /sys/bus/acpi/devices/ELAN2513:00/power_state
-    cat /sys/bus/acpi/devices/ELAN2513:00/real_power_state
-
-Check kernel messages:
-
-    sudo dmesg | grep -iE 'ELAN2513|PTPL|04F3:2C3F|hid-multitouch|i2c_hid'
-
-A successful boot should show the ELAN2513 device through `i2c_hid_acpi`,
-the HID ID `04F3:2C3F`, and a touch-capable libinput device.
-
-## Suspend / resume test
-
-After the touchscreen is working after boot:
-
-    systemctl suspend
-
-After waking, test the touchscreen physically and run:
-
-    cat /sys/bus/acpi/devices/ELAN2513:00/power_state
-    cat /sys/bus/acpi/devices/ELAN2513:00/real_power_state
-
-Then:
-
-    sudo libinput list-devices | grep -A15 -B2 -i ELAN2513
-
-The driver contains a resume preparation callback which reapplies the
-required PTPL power-resource transition before the normal HID power-on
-operation.
+Do not infer resume reliability from a successful cold boot.
 
 ## Rollback
 
-From the repository:
+From the same checkout used for installation:
 
-    sudo ./uninstall.sh
+```bash
+sudo ./uninstall.sh
+sudo reboot
+```
 
-Then reboot:
+The rollback script removes custom module files and the automatic module-loading configuration, refreshes the module dependency database, and rebuilds the initramfs.
 
-    sudo reboot
+Keep a working keyboard or external input device available during testing. If a module fails to load, boot a known-good kernel or recovery environment and remove the custom installation.
 
-The rollback removes the patched modules, removes the automatic module
-loading configuration, updates the module database, and rebuilds the
-initramfs.
+## Secure Boot
 
-## Requirements
+Locally built modules are unsigned by default. With Secure Boot enabled, the kernel may refuse to load them.
 
-- Ubuntu/Linux system with matching kernel headers
-- GCC and kernel build tools
-- Root privileges
-- I2C HID and ACPI support
-- Compatible ELAN2513 hardware
+```bash
+mokutil --sb-state
+```
 
-### Secure Boot
+A production-ready signed-module workflow is not currently provided. Signing/enrolling a key is not automated.
 
-These locally built modules are unsigned.
+## Repository branches and development
 
-If Secure Boot is enabled, the kernel may refuse to load them. Disable
-Secure Boot or sign the modules before rebooting.
+- `main`: conservative baseline and existing Ubuntu-tested material.
+- `fedora-44-support`: Fedora porting work; not a verified Fedora release.
+- `project-overview`: expanded project homepage and documentation overview.
 
-## Ubuntu Live testing
+Branches are development history, not compatibility guarantees. Existing releases are kernel-specific snapshots; read each release's notes before installing.
 
-The fix can be tested from an Ubuntu Live USB on compatible hardware.
+## Existing releases
 
-Boot Ubuntu and select **Try Ubuntu**.
+- [v0.1.0 — Linux kernel 7.0.0-34](https://github.com/amartyasinghnamra/elan2513-linux-fix/releases/tag/v0.1.0-kernel-7.0.0-34)
+- [v0.2.0 — Linux kernel 7.0.0-34](https://github.com/amartyasinghnamra/elan2513-linux-fix/releases/tag/v0.2.0-kernel-7.0.0-34)
 
-Install the build requirements:
+No Fedora release is published yet.
 
-    sudo apt update
-    sudo apt install git build-essential linux-headers-$(uname -r)
+## Roadmap
 
-Clone the exact release:
+- [ ] Resolve Fedora kernel HID API compatibility without changing HID report semantics.
+- [ ] Complete Fedora 44 build and runtime validation.
+- [ ] Validate Fedora cold boot and reboot persistence.
+- [ ] Test suspend/resume on supported targets.
+- [ ] Add a repeatable build/test matrix across kernel versions.
+- [ ] Investigate DKMS/akmods only after source compatibility is stable.
+- [ ] Evaluate upstreaming the minimal platform quirk.
 
-    git clone https://github.com/amartyasinghnamra/elan2513-linux-fix.git
-    cd elan2513-linux-fix
+## Contributing test results
 
-Check the environment:
+Please include laptop make/model (omit serial numbers and UUIDs), ACPI device name and HID ID, distribution/version, kernel and compiler versions, matching headers/devel package, build result and first complete compiler error, module load/bind result, libinput result, cold boot/reboot persistence, suspend/resume result, and Secure Boot state.
 
-    uname -r
-    cat /sys/class/dmi/id/product_name
+## Known limitations and safety
 
-Install:
+- The ACPI resource path is platform-specific.
+- The workaround is currently known for the ELAN2513 on the tested HP Pavilion platform.
+- Kernel APIs change; out-of-tree modules may need updates for newer kernels.
+- No DKMS/akmods automatic rebuild lifecycle is claimed.
+- Secure Boot signing is not automated.
+- Debian, Arch, and other distributions remain unverified.
+- Installing faulty kernel modules can affect input availability or boot-time module loading. Read the scripts, keep a recovery path, and avoid unverified branches on machines you cannot recover.
 
-    sudo ./install.sh
+The ELAN-specific ACPI sequence is restricted to `ELAN2513:00`; unrelated devices should retain the normal I²C-HID path. This guard is not a substitute for testing every hardware revision.
 
-Reboot:
+## License and attribution
 
-    sudo reboot
-
-After reboot, use the verification commands above.
-
-Ubuntu Live sessions normally do not persist changes after the session is
-shut down unless persistent storage is configured.
-
-## Scope and safety
-
-The ELAN-specific ACPI handling is explicitly limited to the ACPI client
-name `ELAN2513:00`. Other I2C HID devices continue through the normal
-driver path.
-
-The repository contains out-of-tree Linux kernel driver sources. Locally
-built unsigned modules can cause the kernel to report an out-of-tree or
-unsigned module taint. This is expected.
-
-## License
-
-The modified files originate from the Linux kernel and retain their
-respective upstream licensing and copyright notices.
+The driver sources are derived from Linux kernel code. Individual files retain their upstream copyright and licensing notices. Consult those notices before redistributing modified files.
