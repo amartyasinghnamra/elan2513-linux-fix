@@ -2,7 +2,7 @@
 
 A focused Linux kernel-driver workaround for the ELAN2513 I²C-HID touchscreen found on some HP Pavilion 15-eg3xxx laptops.
 
-> **Status:** Ubuntu has a successful test record. Fedora 44 porting is in progress and is **not yet verified**. Debian, Arch Linux, and other distributions are not tested.
+> **Status:** The maintainer has successfully tested the workaround on their own HP Pavilion 15-eg3xxx. That is a real device-level success for the recorded Ubuntu-derived kernel combination, not a claim of universal HP or distribution support. Fedora 44 porting is in progress and is **not yet verified**. Debian, Arch Linux, and other distributions are not tested.
 
 ## At a glance
 
@@ -14,8 +14,14 @@ A focused Linux kernel-driver workaround for the ELAN2513 I²C-HID touchscreen f
 | Known platform | HP Pavilion Laptop 15-eg3xxx |
 | Kernel driver | `i2c_hid_acpi` |
 | Workaround | ELAN-specific ACPI PTPL power-resource sequence |
-| Verified environment | Ubuntu-derived system, Linux `7.0.0-44-generic` |
+| Maintainer-verified environment | HP Pavilion 15-eg3xxx, Ubuntu-derived system, Linux `7.0.0-44-generic` |
 | Fedora 44 | Porting and kernel API compatibility work in progress |
+
+## Maintainer hardware validation
+
+The maintainer reports that the latest locally tested version worked as expected on their own HP Pavilion Laptop 15-eg3xxx with the ELAN2513 touchscreen (`04F3:2C3F`). The recorded working environment is an Ubuntu-derived system running kernel `7.0.0-44-generic`.
+
+This is a successful physical-device test, not merely a successful compile. The exact locally tested source revision has not yet been associated with a published release tag, so this record deliberately does not label it `v0.2.0` or claim that every release has the same result. It validates this laptop/kernel combination only; it does not establish support for every Pavilion model, kernel, or distribution.
 
 ## The problem and the fix
 
@@ -71,15 +77,15 @@ The installer builds `i2c-hid` and `i2c-hid-acpi` against the running kernel, in
 
 ### Fedora 44
 
-**Not yet a verified installation target.** Fedora porting is being used to resolve kernel API compatibility and initramfs integration. Do not treat the development branch as a ready-to-use Fedora release until the build and runtime test record is complete.
+**Not yet a working copy-paste installation target.** The Fedora development branch has a `dracut`-aware install/rollback path, but the current source still has a kernel API compatibility blocker: Fedora 44's headers do not provide `hid_safe_input_report()`, which the current driver source calls. Replacing it blindly with `hid_input_report()` is not accepted because it may change report-length safety behaviour. Until that is resolved and built/tested on Fedora, running the installer is expected to fail at compilation.
 
-Expected build dependencies:
+The Fedora prerequisite command is:
 
 ```bash
-sudo dnf install git gcc make elfutils-libelf-devel kernel-devel-$(uname -r)
+sudo dnf install git gcc make elfutils-libelf-devel kernel-devel-$(uname -r) dracut
 ```
 
-Fedora normally uses `dracut` for initramfs generation. Installer integration for both `dracut` and `update-initramfs` is being developed.
+Once the API compatibility fix is validated, the intended Fedora flow will be a short clone-and-install sequence, with the installer using `dracut --force --kver "$(uname -r)"` and the rollback script rebuilding the same initramfs. **Do not run the Fedora installer yet as if it were supported.**
 
 ## Verify after installation
 
@@ -153,6 +159,7 @@ No Fedora release is published yet.
 ## Roadmap
 
 - [ ] Resolve Fedora kernel HID API compatibility without changing HID report semantics.
+- [ ] Publish a tested Fedora copy-paste install sequence after the compatibility fix passes a real Fedora build.
 - [ ] Complete Fedora 44 build and runtime validation.
 - [ ] Validate Fedora cold boot and reboot persistence.
 - [ ] Test suspend/resume on supported targets.
