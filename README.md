@@ -68,7 +68,7 @@ sudo apt install git build-essential linux-headers-$(uname -r)
 Install:
 
 ```bash
-git clone -b generic-initramfs-support https://github.com/amartyasinghnamra/elan2513-linux-fix.git
+git clone -b v0.3.0-initramfs-detection https://github.com/amartyasinghnamra/elan2513-linux-fix.git
 cd elan2513-linux-fix
 sudo ./install.sh
 sudo reboot
@@ -98,7 +98,7 @@ sudo dnf install git gcc make elfutils-libelf-devel kernel-devel-$(uname -r)
 Install:
 
 ```bash
-git clone -b generic-initramfs-support https://github.com/amartyasinghnamra/elan2513-linux-fix.git
+git clone -b v0.3.0-initramfs-detection https://github.com/amartyasinghnamra/elan2513-linux-fix.git
 cd elan2513-linux-fix
 sudo ./install.sh
 sudo reboot
@@ -119,7 +119,7 @@ If you use a non-default kernel (for example, `linux-lts`), install that kernel'
 Install:
 
 ```bash
-git clone -b generic-initramfs-support https://github.com/amartyasinghnamra/elan2513-linux-fix.git
+git clone -b v0.3.0-initramfs-detection https://github.com/amartyasinghnamra/elan2513-linux-fix.git
 cd elan2513-linux-fix
 sudo ./install.sh
 sudo reboot
@@ -134,7 +134,7 @@ Wild OS 0.1 Beta 2 was tested on one HP Pavilion 15-eg3xxx with kernel `7.3.4+de
 ```bash
 sudo apt update
 sudo apt install git build-essential linux-headers-$(uname -r)
-git clone -b generic-initramfs-support https://github.com/amartyasinghnamra/elan2513-linux-fix.git
+git clone -b v0.3.0-initramfs-detection https://github.com/amartyasinghnamra/elan2513-linux-fix.git
 cd elan2513-linux-fix
 sudo ./install.sh
 sudo reboot
@@ -216,7 +216,7 @@ A production-ready signed-module workflow is not currently provided. Signing/enr
 - `main`: conservative baseline and existing project history.
 - `fedora-44-support`: Fedora porting work; not a verified Fedora release.
 - `project-overview`: expanded project homepage and documentation overview.
-- `generic-initramfs-support`: distribution-aware initramfs tool detection in the installer.
+- `v0.3.0-initramfs-detection`: distribution-aware initramfs tool detection in the installer.
 
 Branches are development history, not compatibility guarantees. Existing releases are kernel-specific snapshots; read each release's notes before installing.
 
